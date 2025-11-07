@@ -1,2 +1,278 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+import os
+import tkinter as tk
+from tkinter import messagebox , ttk
+
+class TodoList:
+    def __init__(self, filename = "tasks.txt"):
+        self.filename = filename
+        self.tasks = self.load_tasks()
+
+    def load_tasks(self)  :
+        tasks = []
+        try :
+            if os.path.exists(self.filename)  :
+                with open (self.filename,'r', encoding='utf-8') as f:
+                    for line in f:
+                        line = line.strip()
+                        if line:
+                            parts = line.split('|')
+                            if len(parts) >= 2:
+                                task_id = int(parts[0])
+                                title = parts[1]
+                                completed = parts[2] == 'True' if len(parts) > 2 else False
+                                tasks.append({
+                                    'id' : task_id,
+                                    'title' : title,
+                                    'completed' : completed
+                                })
+            return tasks
+        except Exception as e:
+            print(f'error in uploading: {e}') 
+            return []
+
+    def save_tasks(self) :
+        """saving tasks in txt file"""
+        try:
+            with open(self.filename, 'w', encoding='utf-8')   as f:
+                for task in self.tasks :
+                    line = f"{task['id']} | {task['title']} | {task['completed']}\n"   
+                    f.write(line)       
+            return True
+        except Exception as e:
+            print(f'error in saving: {e}')     
+            return False
+
+    def add_task(self, title) :
+        """adding a new task"""
+        if title.strip() :
+            new_id =  max ([task['id'] for task in self.tasks]) +1 if self.tasks else 1
+            self.tasks.append({
+                'id': new_id,
+                'title' : title,
+                'completed' : False
+            })  
+            return self.save_tasks()     
+        return False
+    
+    def complete_task(self, task_id) :
+        """finalizing the task"""
+        for task in self.tasks :
+            if task['id'] == task_id:
+                task['completed'] = True
+                return self.save_tasks()
+        return False
+
+    def delete_task(self, task_id) :
+        """deleting the task"""
+        self.tasks = [task for task in self.tasks if task['id'] != task_id]   
+        return self.save_tasks()
+    
+    def get_all_tasks(self):
+        return self.tasks
+    
+    def get_pending_task(self):
+        return [task for task in self.tasks if not task['completed'] ]
+    
+    def get_completed_tasks(self):
+         return [task for task in self.tasks if  task['completed'] ]
+    
+def show_tasks(tasks, title='tasks') :
+    """showing tasks in terminal"""
+    print( f'\n {title}:')
+    if not tasks:
+        print('There is no task to do!')
+    else :
+        for task in tasks:
+            status = 'Done!' if task['completed']   else 'UnDone!'
+            print(f"{task['id']}. {task['title']} - {status}")
+
+class TodoGUI:
+    def __init__(self) :
+        self.todo = TodoList()
+        self.root = tk.Tk()
+        self.setup_gui()
+
+    def setup_gui(self) :
+        self.root.title('To Do List App!') 
+        self.root.geometry('600x500') 
+        self.root.configure(bg='#f0f0f0')
+
+        title_lable = tk.Label(self.root, text = "managing workflows!",font = ('Arial', 16, 'bold'),bg = '#f0f0f0', fg = '#333' )
+        
+        title_lable.pack(pady=10)
+
+        input_frame = tk.Frame(self.root, bg = '#f0f0f0')
+        input_frame.pack(pady=10)
+
+        self.entry = tk.Entry(
+            input_frame,
+            font = ('Arial', 12),
+            width = 40
+        )
+        self.entry.pack(side=tk.LEFT, padx=5)
+
+        add_button = tk.Button(
+            input_frame,
+            text="Add Task",
+            command=self.add_task,
+            font=('Arial', 12),
+            bg='#4CAF50',
+            fg='white'
+        )
+        add_button.pack(side=tk.LEFT)
+
+        self.tree = ttk.Treeview(
+            self.root,
+            columns=('ID', 'Title', 'Status'),
+            show='headings',
+            height=15
+        )
+        self.tree.heading('ID', text='ID')
+        self.tree.heading('Title', text='Title')
+        self.tree.heading('Status', text='Status')
+        self.tree.column('ID', width=50, anchor='center')
+        self.tree.column('Title', width=350)
+        self.tree.column('Status', width=100, anchor='center')
+        self.tree.pack(pady=10)
+
+        button_frame = tk.Frame(self.root, bg='#f0f0f0')
+        button_frame.pack(pady=10)
+
+        complete_button = tk.Button(
+            button_frame,
+            text="Mark as Done",
+            command=self.complete_task,
+            font=('Arial', 12),
+            bg='#2196F3',
+            fg='white'
+        )
+        complete_button.pack(side=tk.LEFT, padx=5)
+
+        delete_button = tk.Button(
+            button_frame,
+            text="Delete Task",
+            command=self.delete_task,
+            font=('Arial', 12),
+            bg='#f44336',
+            fg='white'
+        )
+        delete_button.pack(side=tk.LEFT, padx=5)
+
+        self.refresh_tasks()
+
+    def add_task(self):
+        title = self.entry.get()
+        if self.todo.add_task(title):
+            self.entry.delete(0, tk.END)
+            self.refresh_tasks()
+        else:
+            messagebox.showerror("Error", "Failed to add task.")
+
+    def complete_task(self):
+        selected = self.tree.selection()
+        if selected:
+            task_id = int(self.tree.item(selected[0])['values'][0])
+            if self.todo.complete_task(task_id):
+                self.refresh_tasks()
+            else:
+                messagebox.showerror("Error", "Failed to mark task as completed.")
+        else:
+            messagebox.showwarning("Warning", "Please select a task to mark as done.")
+
+    def delete_task(self):
+        selected = self.tree.selection()
+        if selected:
+            task_id = int(self.tree.item(selected[0])['values'][0])
+            if self.todo.delete_task(task_id):
+                self.refresh_tasks()
+            else:
+                messagebox.showerror("Error", "Failed to delete task.")
+        else:
+            messagebox.showwarning("Warning", "Please select a task to delete.")
+
+    def refresh_tasks(self):
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        for task in self.todo.get_all_tasks():
+            status = 'Done' if task['completed'] else 'Pending'
+            self.tree.insert('', tk.END, values=(task['id'], task['title'], status))
+
+    def run(self):
+        self.root.mainloop()
+
+def gui_version():
+    app = TodoGUI()
+    app.run()
+
+
+
+def terminal_version():
+    todo = TodoList()   
+    while True:
+        print("\n" + "="*50)  
+        print('to do list app!')
+        print("=" *50)  
+        print('1.show all the tasks!' )
+        print('2.show pending tasks!')
+        print('3.show completed tasks!')
+        print('4.add a new task!')
+        print('5.finalize the task!')
+        print('6.deleting a task!')
+        print('7.turn into graphic version')
+        print('8.exit!')
+        print('='*50)
+
+        choice = input('Select the option:' )
+
+        if choice == '1' :
+            tasks = todo.get_all_tasks()
+            show_tasks(tasks, "all your tasks are here!")
+        elif choice == '2'  :
+            tasks = todo.get_pending_task()
+            show_tasks(tasks, 'your pending tasks!:')
+        elif choice == '3' :
+            tasks = todo.get_completed_tasks()   
+            show_tasks(tasks, 'Your completed tasks!:' )
+        elif choice == '4'  :
+            title = input('what is your new task to get done? ') 
+            if todo.add_task(title) :
+                print('your task is successfuly added!')
+            else:
+                print('An error occured! sorry! ')   
+        elif choice == '5' :
+            tasks = todo.get_pending_task()    
+            show_tasks(tasks, 'The tasks that must be done!')
+            if tasks :
+                try :
+                    task_id = int(input('enter the id to finalize: '))   
+                    if todo.complete_task(task_id):
+                        print('your task now is done!')
+                    else :
+                        print('could not find the task!') 
+                except ValueError :
+                    print('please enter a number') 
+        elif choice == '6'  :
+            tasks = todo.get_all_tasks()  
+            show_tasks(tasks, 'The tasks that can be deleted!')
+            if tasks :
+                try:
+                    task_id = int(input('Task id to delete: ')) 
+                    if todo.delete_task(task_id) :
+                        print('The task got deleted!') 
+                    else :
+                        print('The task is not found!')  
+                except ValueError:
+                    print('Please enter a number!')      
+        elif choice == '7':
+            print('Running the graphic version!')  
+            gui_version()                           
+        elif choice == '8':
+            print('Thanks for using!')
+            break
+        else :
+            print('invalid id!')
+
+
+if __name__ == "__main__":
+    terminal_version()
+    
